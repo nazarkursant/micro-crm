@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Propagenza Library</title>
+  <link rel="stylesheet" href="/static/library.css">
+  <script type="importmap">{"imports":{"three":"/static/vendor/three.module.min.js"}}</script>
+  <script type="module" src="/static/library.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="brand" href="#" data-home>
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span>Propagenza<small>Local library</small></span>
+      </a>
+      <nav id="projects" aria-label="Projects">
+        <button type="button" data-kind="" aria-pressed="true">All assets</button>
+        <button type="button" data-kind="physical" aria-pressed="false">Physical objects</button>
+        <button type="button" data-kind="digital" aria-pressed="false">Digital downloads</button>
+      </nav>
+      <div class="toolbar">
+        <form role="search" id="search-form">
+          <span class="search-icon" aria-hidden="true"></span>
+          <input type="search" id="search" placeholder="Search assets" aria-label="Search by title, name, or SKU">
+        </form>
+        <button type="button" class="primary" id="add-asset"><span aria-hidden="true">+</span> Add asset</button>
+      </div>
+    </div>
+  </header>
+  <div class="brand-stage" aria-hidden="true">
+    <div class="stage-inner">
+      <span class="stage-wordmark">Propagenza</span>
+      <div class="stage-deck">
+        <div class="stage-card stage-card--sizes">
+          <img src="/static/artwork/size-lineup.webp" alt="" width="480" height="620">
+          <span>Sizes</span>
+        </div>
+        <div class="stage-card stage-card--texture">
+          <img src="/static/artwork/print-texture.webp" alt="" width="520" height="690">
+          <span>Texture</span>
+        </div>
+        <div class="stage-card stage-card--use">
+          <img src="/static/artwork/roses-by-the-window.webp" alt="" width="660" height="880">
+          <span>In use</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="workspace">
+    <aside class="sidebar" aria-label="Catalog navigation">
+      <nav aria-label="Collections">
+        <div class="nav-heading"><h2>Collections</h2><button type="button" id="add-collection" aria-label="New collection" title="New collection">+</button></div>
+        <ul id="collection-tree"></ul>
+      </nav>
+    </aside>
+    <main id="view"></main>
+  </div>
+  <p id="toast" role="status" hidden></p>
+
+  <template id="library-template">
+    <section class="library">
+      <header class="section-heading"><h1>Library</h1><p data-count></p></header>
+      <div class="catalog-grid" data-grid></div>
+      <div class="empty" hidden>
+        <h2></h2><p></p><button type="button" class="primary">Add your first STL</button>
+      </div>
+    </section>
+  </template>
+
+  <template id="card-template">
+    <article class="asset-card">
+      <a class="catalog-preview"><img alt="" hidden><span>STL</span></a>
+      <div class="card-text">
+        <p class="card-collection"></p>
+        <h2><a class="card-title"></a></h2>
+        <div class="listing-links"></div>
+      </div>
+    </article>
+  </template>
+
+  <template id="detail-template">
+    <article class="detail">
+      <a href="#" class="back">‹ Library</a>
+      <header class="section-heading detail-heading">
+        <div><p class="location"></p><h1></h1><p class="internal-name" hidden></p></div>
+        <button type="button" class="counterpart"></button>
+      </header>
+      <div class="detail-columns">
+        <section class="studio" aria-labelledby="preview-title">
+          <div class="studio-head"><h2 id="preview-title">Preview</h2><button type="button" data-model hidden>Show STL</button></div>
+          <div class="preview-stage"></div>
+          <div class="studio-controls"><p class="viewer-tip"></p><button type="button" data-reset hidden>Reset view</button></div>
+        </section>
+        <div class="detail-side">
+          <section aria-labelledby="model-title" class="detail-panel">
+            <h2 id="model-title">Model file</h2>
+            <p class="model-file"></p><p class="source-file"></p>
+            <div class="actions">
+              <button type="button" class="primary" data-slicer>Open in default slicer</button>
+              <button type="button" data-reveal>Reveal in Finder</button>
+            </div>
+          </section>
+          <section class="detail-panel" aria-labelledby="identity-title">
+            <h2 id="identity-title">Listing details</h2>
+            <form class="identity-form">
+              <label>Website title<input name="title" maxlength="200"></label>
+              <label>SKU<input name="sku" maxlength="100"></label>
+              <label>Aliases <span class="field-hint">Separate with commas</span><input name="aliases" maxlength="1000"></label>
+              <button type="submit">Save details</button>
+            </form>
+          </section>
+        </div>
+      </div>
+      <section class="photo-section" aria-labelledby="photo-title">
+        <div class="section-heading minor">
+          <h2 id="photo-title">Photos</h2>
+          <div class="actions"><button type="button" data-photos="raw">Add raw photos</button><button type="button" data-photos="ready">Add finished photos</button></div>
+        </div>
+        <div data-gallery></div>
+      </section>
+      <details class="activity"><summary>Activity</summary><ol></ol></details>
+    </article>
+  </template>
+
+  <template id="photo-template">
+    <article class="photo-card">
+      <a class="photo-preview" target="_blank" rel="noopener"><img alt="" loading="lazy"><span hidden>Open photo</span></a>
+      <p class="photo-name"></p>
+      <div class="actions">
+        <button type="button" data-cover hidden></button>
+        <button type="button" data-open hidden>Open photo</button>
+        <button type="button" data-copy>Copy path</button>
+        <button type="button" data-reveal>Reveal in Finder</button>
+      </div>
+    </article>
+  </template>
+
+  <dialog id="asset-dialog" aria-labelledby="asset-title">
+    <form id="asset-form">
+      <header class="dialog-header"><h2 id="asset-title">Add asset</h2><button type="button" data-close aria-label="Close">×</button></header>
+      <label class="drop" for="model-input"><strong>Drop an STL here</strong><span>or choose a file</span></label>
+      <input id="model-input" type="file" accept=".stl" class="file-picker">
+      <fieldset>
+        <legend>Create as</legend>
+        <div class="choice-row">
+          <label><input type="radio" name="kind" value="physical" checked> Physical</label>
+          <label><input type="radio" name="kind" value="digital"> Digital</label>
+          <label><input type="radio" name="kind" value="both"> Both</label>
+        </div>
+      </fieldset>
+      <div class="field-line">
+        <label>Collection<select id="asset-collection" required></select></label>
+        <button type="button" id="asset-new-collection">New collection</button>
+      </div>
+      <dl class="filename-review" hidden><div><dt>Source file</dt><dd data-original></dd></div><div><dt>Library filename</dt><dd data-proposed></dd></div></dl>
+      <p class="form-message" role="status" hidden></p>
+      <footer class="dialog-actions"><button type="button" data-close>Cancel</button><button type="submit" class="primary" disabled>Save asset</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="collection-dialog" aria-labelledby="collection-title">
+    <form id="collection-form">
+      <header class="dialog-header"><h2 id="collection-title">New collection</h2><button type="button" data-close aria-label="Close">×</button></header>
+      <label>Name<input name="name" maxlength="100" required></label>
+      <label>Parent collection<select name="parent_id"></select></label>
+      <p class="form-message" role="status" hidden></p>
+      <footer class="dialog-actions"><button type="button" data-close>Cancel</button><button type="submit" class="primary">Save collection</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="photo-dialog" aria-labelledby="photo-dialog-title">
+    <form id="photo-form">
+      <header class="dialog-header"><h2 id="photo-dialog-title">Add photos</h2><button type="button" data-close aria-label="Close">×</button></header>
+      <label class="drop" for="photo-input"><strong>Drop photos here</strong><span>or choose files</span></label>
+      <input id="photo-input" type="file" accept="image/*,.dng,.heic,.heif,.tif,.tiff" multiple class="file-picker">
+      <ul class="photo-queue"></ul>
+      <p class="form-message" role="status" hidden></p>
+      <footer class="dialog-actions"><button type="button" data-close>Close</button><button type="submit" class="primary" disabled>Save photos</button></footer>
+    </form>
+  </dialog>
+</body>
+</html>
