@@ -6,8 +6,10 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
 import { STLLoader } from "./vendor/STLLoader.js";
 
 const loader = new STLLoader();
+// Without a collection colour the model is printed in the house gold.
+const MODEL_COLOR = "#c49937";
 
-async function studio(url) {
+async function studio(url, color) {
   const geometry = await loader.loadAsync(url);
   const bounds = new Sphere();
   geometry.computeBoundingSphere();
@@ -21,7 +23,7 @@ async function studio(url) {
   geometry.rotateX(-Math.PI / 2);
 
   const scene = new Scene();
-  const material = new MeshStandardMaterial({ color: new Color("#c49937"), roughness: 0.63 });
+  const material = new MeshStandardMaterial({ color: new Color(color || MODEL_COLOR), roughness: 0.63 });
   scene.add(new Mesh(geometry, material));
   scene.add(new AmbientLight("#fff7e5", 1.3));
   const key = new DirectionalLight("#fff3dc", 2.9);
@@ -38,8 +40,8 @@ async function studio(url) {
   return { scene, camera, dispose: () => { geometry.dispose(); material.dispose(); } };
 }
 
-export async function attachViewer(stage, url) {
-  const model = await studio(url);
+export async function attachViewer(stage, url, color) {
+  const model = await studio(url, color);
   let renderer;
   try {
     renderer = new WebGLRenderer({ antialias: true, alpha: true });
@@ -85,11 +87,12 @@ let thumbnailRenderer;
 let thumbnailQueue = Promise.resolve();
 const thumbnailCache = new Map();
 
-export function thumbnail(url) {
-  if (thumbnailCache.has(url)) return thumbnailCache.get(url);
+export function thumbnail(url, color) {
+  const key = url + "#" + (color || "");
+  if (thumbnailCache.has(key)) return thumbnailCache.get(key);
   const next = thumbnailQueue.then(async () => {
     thumbnailRenderer ??= new WebGLRenderer({ antialias: true, alpha: true });
-    const model = await studio(url);
+    const model = await studio(url, color);
     try {
       thumbnailRenderer.setSize(380, 304);
       model.camera.aspect = 380 / 304;
@@ -101,7 +104,7 @@ export function thumbnail(url) {
     }
   });
   thumbnailQueue = next.catch(() => {});
-  thumbnailCache.set(url, next);
+  thumbnailCache.set(key, next);
   if (thumbnailCache.size > 100) thumbnailCache.delete(thumbnailCache.keys().next().value);
   return next;
 }

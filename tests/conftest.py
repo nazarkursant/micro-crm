@@ -1,6 +1,7 @@
 """Shared fixtures. Every test gets its own temporary library; local/ is never touched."""
 
 import io
+import os
 import struct
 from pathlib import Path
 from uuid import uuid4
@@ -21,6 +22,19 @@ def stl_bytes(label="model"):
 
 def photo_bytes(label="photo"):
     return b"\xff\xd8\xff\xe0" + label.encode() + b"\xff\xd9"
+
+
+@pytest.fixture(autouse=True)
+def trash(tmp_path, monkeypatch):
+    """Stand-in for the macOS Trash: tests never touch the real one."""
+    folder = tmp_path / "Trash"
+    folder.mkdir()
+
+    def move(path):
+        os.replace(path, folder / Path(path).name)
+
+    monkeypatch.setattr("app.catalog.move_to_trash", move)
+    return folder
 
 
 @pytest.fixture
@@ -44,7 +58,11 @@ class Shop:
     def __init__(self, catalog):
         self.catalog = catalog
 
-    def collection(self, name="Vases", parent_id=None):
+    def collection(self, name="Vases", parent_id=None, top=False):
+        """A collection for items: items live only in sub-collections, so without a parent it goes inside
+        a shared top-level "Shop". top=True makes a top-level collection instead."""
+        if parent_id is None and not top:
+            parent_id = self.catalog.create_collection("Shop", None)["id"]
         return self.catalog.create_collection(name, parent_id)["id"]
 
     def next_number(self, collection_id):
@@ -57,6 +75,11 @@ class Shop:
             io.BytesIO(content), original, collection_id, kind, key or str(uuid4()),
             self.next_number(collection_id) if expected is None else expected,
         )
+
+    def title(self, listing_id, words):
+        """Titles come from the Etsy link's words, so tests set one the same way the owner does."""
+        link = "https://www.etsy.com/listing/1/" + "-".join(words.lower().split())
+        self.catalog.save_sales(listing_id, "", "", link, "", [])
 
     def photo(self, listing_id, role="ready", content=None, original="photo.jpg", proposed=""):
         content = photo_bytes(uuid4().hex) if content is None else content

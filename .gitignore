@@ -1,4 +1,5 @@
 /local/
+/backups/
 /.venv/
 __pycache__/
 .DS_Store

@@ -13,6 +13,27 @@ A bright, people-first style that pairs sunny yellow with charcoal lettering and
 - Photography behaves like a deck of people: a 368×461px front portrait overlaps two progressively smaller portraits, with vertical yellow pill labels; retain a layered human or real-use photo deck even when no product imagery exists.
 - Large content panels feel lightly upholstered: 24px corners, 40px inset, a 1px charcoal-at-8% edge and a restrained 0px 1px 8px shadow; the closing yellow panel pairs a direct action with oversized product imagery.
 
+## Propagenza CRM product page
+
+Use the product page to recognize a design, open its model, and see what needs attention for the current listing. Keep the collection, product title, internal name when different, and physical or digital version switch above the tabs. The layout opens on **Overview** for each new listing. The photo or interactive STL takes the larger column, with **To do** alongside it. Keep finished tasks under **Completed**, where saved collection attributes and the website build action remain accessible.
+
+### Where to work
+
+| Tab | What to do there |
+| --- | --- |
+| **Overview** | Check the cover or STL, open the main STL in your slicer, or act on a to-do. **Add photos** opens the finished-photo upload. **Create Etsy listing** takes you to the Etsy link field in **Listing**. |
+| **Photos** | Add finished photos and, for physical listings, raw photos in their own sections. Click a thumbnail to open the full image. Expand **Photo actions** to set or remove a cover, copy the file path, reveal it in Finder, or delete it. |
+| **Files & notes** | Check the main STL and original filename, open or replace the STL, work with additional parts, and edit shared design notes. |
+| **Listing** | Edit price, stock, storefront links, and options with **Save price and links**. Save SKU and aliases with **Save details**. The Etsy link supplies the product title. |
+| **Manage** | Expand **Activity** for the log, move the design to another collection, or open the delete confirmation. |
+
+### Implementation and checks
+
+- In `app/static/index.html`, put each workflow in its own tab panel within `detail-template`. Keep one copy of each form. In `library.js`, hide inactive panels so changing tabs preserves drafts. Keep the active tab on refreshes caused by saves to the current listing. When a to-do jumps to a field in another panel, activate that tab before focusing the field.
+- Use DM Sans and charcoal `#202020` on white. Back the media with soft gray `#f3f3f3` and near white `#fcfcfc`, use lemon `#fff386` for the selected tab and as a light tint on the task panel, and use sun `#ffdb5b` for open task markers. Let input groups and fine rules organize editors. Reserve rounded surfaces for the preview, to-dos and media cards.
+- In `library.css`, stack the preview above to-dos and editor sections in reading order when the item content is 680px wide or less. At viewport widths up to 820px, the item takes the workspace width. **Library** leads back to collections. Tab labels can wrap so every section stays visible.
+- Check a physical listing with a cover and a digital listing with an STL. At desktop and phone widths, use Left and Right Arrow, Home, and End in the tab row, switch tabs with an unsaved edit, save in **Listing**, and confirm the tab stays selected. Check that the Etsy to-do opens **Listing** and focuses the Etsy link field, and that photo, file, and management actions remain reachable.
+
 ## Colors
 
 ### Brand

@@ -8,9 +8,17 @@ On the Mac, double-click [Launch.command](Launch.command). The first setup insta
 
 Choose **Add asset**, select an STL and a collection, then choose **Physical**, **Digital**, or **Both**. Review the assigned filename before saving. Open the resulting item to add raw or finished photos, choose a physical cover, add a website title or SKU, or open the model in your default slicer. The STL uses the Mac’s file association. To select a particular slicer from Terminal, run `PROPAGENZA_SLICER=BambuStudio ./Launch.command`.
 
-This build covers the first local import and lookup milestone. Folder imports, later file revisions, visually similar photo detection, checklist prompts, mold calculators, website handoffs, MCP and printer submission remain in the plan below.
+Add asset also takes a whole product folder: the first STL becomes the model (choose another later with **Make main**), other STLs become parts, images become finished photos, and README/text files fill the item's Info. This build covers the first local import and lookup milestone. Later file revisions, visually similar photo detection, checklist prompts, mold calculators, website handoffs, MCP and printer submission remain in the plan below.
 
 The main question this app should answer is **“Someone wants Modern Vase 3. Where is everything I need to make it?”** The owner should be able to type the name from the website and reach the tested print file, the mold, photos and listing details from one result.
+
+## Submit designs for review
+
+Open **Review** to find the exact path to the inbox at `local/review/`. Copy that path and the **Forma project** or **STL for Etsy** submission instructions from the page. Drop one folder per design in Finder, or drop a standalone STL. Use `main.stl` for the primary model when sending several STLs in a folder.
+
+Refresh **Review**, select one or more designs, and add revision notes before choosing **Copy revision prompt**. The prompt includes each design's local path and a link to the Review page on this Mac. Save revised submissions in new, versioned folders.
+
+Choose **Move to collection** to import approved designs into a sub-collection. The CRM imports the models, images and text notes and keeps the complete original submission under **Files & notes → Open original review files**.
 
 ## Find a product and fulfill a request
 
@@ -144,9 +152,9 @@ Return structured fields with units where applicable and explicit values for mis
 
 ## Updating the shop website
 
-For the first website handoff, generate a prompt to add the item using its current publication files, description, price and quantity. For later handoffs, compare the current publication fields with the last confirmed website update. If only the cover photo and price changed, the prompt identifies the website product, gives the new photo's local path and states the old and new price. Raw photos or a newly imported production file appear in the activity log and enter the website prompt only if selected for publication.
+Open the listing and choose **Build website page** under **To do**. The CRM runs the sibling Propagenza checkout's exporter against the live library and writes that listing's HTML and public images to the source folder selected in **Site preview**. The exporter uses the storefront's title and image rules. Etsy supplies live prices and availability.
 
-Keep the item revision and changes covered by each handoff. Copying a prompt leaves the changes pending. Once the owner confirms what reached the site, record those changes against that website. Edits made after the prompt was generated stay pending for the next update.
+Choose **Preview product page** to inspect the generated item. Choose **Copy prompt** to give a local agent the website path, format, collection, subcollection, prepared product card and sitemap location. After the agent connects the links, review the result and choose **Mark links checked**. Edits made after the build stay pending for the next update.
 
 The website integration belongs in a replaceable connector so another shop can connect its own site. The site's platform and supported update method are still open. Live API updates are a later option. Before enabling automatic quantity updates, decide how online orders reach the local catalog so a stale local quantity cannot undo a sale.
 
@@ -165,7 +173,7 @@ Start with manually entered measurements. STL files have no declared physical un
 
 **Add asset.** Drop the STL, choose Digital, Physical or Both, and pick the collection. Show the resulting item name and local filename before saving. After import, open the new item with its preview and an **Add photos** action.
 
-**Item.** Put the preview beside the item name, related version and outstanding tasks. Place **Open in default slicer** and the eligible **Send to printer** action beside the selected file revision. Give photos, model and mold files, casting notes, listing details and history their own labeled sections. Show **Reveal in Finder** on each file and **Prompt** beside tasks that have a configured skill.
+**Item.** Start on **Overview** for the preview, main STL and open to-dos. Use **Photos**, **Files & notes**, **Listing** and **Manage** for the rest of the record. The [CRM product page design guide](docs/sunny-card-theatre.md#propagenza-crm-product-page) explains the layout and where to find each action.
 
 The first build milestone is the complete local path from STL import to collection numbering, photo import, search and opening the chosen file in the default slicer. Use a disposable example collection to verify that the asset still works after its source files are moved.
 

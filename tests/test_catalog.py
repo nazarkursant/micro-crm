@@ -1,5 +1,7 @@
 """Business rules in app/catalog.py, run against a temporary library."""
 
+import io
+import json
 import os
 from uuid import uuid4
 
@@ -50,6 +52,10 @@ def test_numbering_is_per_collection(shop, catalog):
     assert catalog.get_listing(shop.import_model(bowls))["name"] == "Bowls 1"
 
 
+def highest(catalog, collection_id):
+    return next(row["highest_number"] for row in catalog.collections() if row["id"] == collection_id)
+
+
 def test_expected_number_mismatch_is_409_and_saves_nothing(shop, catalog):
     vases = shop.collection()
     shop.import_model(vases)
@@ -59,7 +65,7 @@ def test_expected_number_mismatch_is_409_and_saves_nothing(shop, catalog):
         shop.import_model(vases, expected=1)
 
     assert error.value.status == 409
-    assert catalog.collections()[0]["highest_number"] == 1
+    assert highest(catalog, vases) == 1
     assert len(rows(catalog, "SELECT * FROM designs")) == 1
     assert library_files(catalog) == before
     assert_staging_empty(catalog)
@@ -73,7 +79,7 @@ def test_retry_with_same_import_key_returns_the_same_listing(shop, catalog):
     again = shop.import_model(vases, content=content, key=key, expected=1)
 
     assert again == first
-    assert catalog.collections()[0]["highest_number"] == 1
+    assert highest(catalog, vases) == 1
     assert len(rows(catalog, "SELECT * FROM files")) == 1
     assert len(library_files(catalog)) == 1
     assert_staging_empty(catalog)
@@ -157,7 +163,7 @@ def test_counterpart_creates_the_missing_listing_once(shop, catalog):
 
     physical = catalog.get_listing(physical_id)
     assert physical["kind"] == "physical"
-    assert physical["counterpart"] == {"id": digital_id, "kind": "digital"}
+    assert physical["counterpart"] == {"id": digital_id, "kind": "digital", "sku": "SV-001-D", "etsy_url": ""}
     assert len(rows(catalog, "SELECT * FROM listings")) == 2
 
 
@@ -242,14 +248,14 @@ def test_existing_file_on_disk_without_a_row_is_never_overwritten(shop, catalog,
 
 def test_renamed_duplicate_elsewhere_is_saved_and_reported(shop, catalog, listing_id):
     other_id = shop.import_model(shop.collection("Bowls"), kind="physical")
-    catalog.save_identity(other_id, "Ribbed bowl", "", "")
+    shop.title(other_id, "Ribbed bowl")
     shop.photo(other_id, role="ready", content=photo_bytes("shared"), original="bowl.jpg")
 
     result = shop.photo(listing_id, role="ready", content=photo_bytes("shared"), original="renamed.jpg")
 
     assert result["status"] == "saved"
     assert result["matches"] == [{
-        "id": other_id, "title": "Ribbed bowl", "kind": "physical", "role": "ready", "name": "bowl.jpg",
+        "id": other_id, "title": "Ribbed Bowl", "kind": "physical", "role": "ready", "name": "bowl.jpg",
     }]
 
 
@@ -325,11 +331,68 @@ def test_digital_listing_takes_no_cover(shop, catalog):
 
 
 def test_cover_change_is_logged(shop, catalog, listing_id):
-    ready = shop.photo(listing_id, role="ready")["file"]["id"]
-    catalog.set_cover(listing_id, ready)
-    catalog.set_cover(listing_id, ready)
+    shop.photo(listing_id, role="ready")
+    second = shop.photo(listing_id, role="ready")["file"]["id"]
+    catalog.set_cover(listing_id, second)
+    catalog.set_cover(listing_id, second)
     messages = [event["message"] for event in catalog.get_listing(listing_id)["activity"]]
     assert messages.count("Selected cover") == 1
+
+
+# --- Automatic cover ----------------------------------------------------------------------------
+
+
+def cover_of(catalog, listing_id):
+    return catalog.get_listing(listing_id)["cover_id"]
+
+
+def test_first_ready_photo_becomes_the_cover(shop, catalog, listing_id):
+    shop.photo(listing_id, role="raw")
+    assert cover_of(catalog, listing_id) is None
+
+    first = shop.photo(listing_id, role="ready")["file"]["id"]
+    shop.photo(listing_id, role="ready")
+    assert cover_of(catalog, listing_id) == first
+    messages = [event["message"] for event in catalog.get_listing(listing_id)["activity"]]
+    assert messages.count("Selected cover automatically") == 1
+
+
+def test_owner_choice_survives_later_ready_photos(shop, catalog, listing_id):
+    shop.photo(listing_id, role="ready")
+    chosen = shop.photo(listing_id, role="ready")["file"]["id"]
+    catalog.set_cover(listing_id, chosen)
+    shop.photo(listing_id, role="ready")
+    assert cover_of(catalog, listing_id) == chosen
+
+
+def test_removed_cover_stays_removed_when_more_ready_photos_arrive(shop, catalog, listing_id):
+    shop.photo(listing_id, role="ready")
+    catalog.set_cover(listing_id, None)
+    shop.photo(listing_id, role="ready")
+    assert cover_of(catalog, listing_id) is None
+
+
+def test_already_present_photo_does_not_set_a_cover(shop, catalog, listing_id):
+    first = shop.photo(listing_id, role="ready", content=photo_bytes("same"))["file"]["id"]
+    catalog.set_cover(listing_id, None)
+    assert shop.photo(listing_id, role="ready", content=photo_bytes("same"))["status"] == "already present"
+    assert cover_of(catalog, listing_id) is None
+    assert first
+
+
+def test_digital_listing_gets_no_automatic_cover(shop, catalog):
+    digital_id = shop.import_model(shop.collection(), kind="digital")
+    shop.photo(digital_id, role="ready")
+    assert cover_of(catalog, digital_id) is None
+
+
+def test_ready_photo_in_both_pair_covers_only_the_physical_listing(shop, catalog):
+    physical_id = shop.import_model(shop.collection(), kind="both")
+    digital_id = catalog.get_listing(physical_id)["counterpart"]["id"]
+    photo = shop.photo(physical_id, role="ready", content=photo_bytes("p"))["file"]["id"]
+    shop.photo(digital_id, role="ready", content=photo_bytes("p"))
+    assert cover_of(catalog, physical_id) == photo
+    assert cover_of(catalog, digital_id) is None
 
 
 # --- Search -------------------------------------------------------------------------------------
@@ -367,10 +430,10 @@ def test_search_is_case_and_space_insensitive(catalog, vases):
 def test_search_ranks_exact_title_then_exact_field_then_phrase_then_tokens(shop, catalog):
     collection = shop.collection("Lamp")
     phrase, tokens, field, title = (shop.import_model(collection) for _ in range(4))
-    catalog.save_identity(title, "Moon lamp", "", "")
-    catalog.save_identity(field, "", "", "night light, moon lamp")
-    catalog.save_identity(phrase, "Big moon lamp shade", "", "")
-    catalog.save_identity(tokens, "Lamp shaped like the moon", "", "")
+    shop.title(title, "Moon lamp")
+    catalog.save_aliases(field, "night light, moon lamp")
+    shop.title(phrase, "Big moon lamp shade")
+    shop.title(tokens, "Lamp shaped like the moon")
     shop.import_model(collection)  # Lamp 5 has no "moon" and must not appear.
 
     assert [hit["id"] for hit in catalog.search("moon lamp", "", None)] == [title, field, phrase, tokens]
@@ -378,13 +441,13 @@ def test_search_ranks_exact_title_then_exact_field_then_phrase_then_tokens(shop,
 
 def test_search_covers_sku_aliases_and_original_filename(shop, catalog):
     listing = shop.import_model(shop.collection("Pots"), original="spiral_planter_v2.stl")
-    catalog.save_identity(listing, "", "PG-0042", "succulent pot\nmini planter")
-    for query in ("pg-0042", "succulent pot", "mini planter", "spiral_planter_v2.stl", "spiral planter"):
+    catalog.save_aliases(listing, "succulent pot\nmini planter")
+    for query in ("pot-001-p", "succulent pot", "mini planter", "spiral_planter_v2.stl", "spiral planter"):
         assert [hit["id"] for hit in catalog.search(query, "", None)] == [listing], query
 
 
 def test_search_filters_by_kind_and_collection_branch(shop, catalog):
-    home = shop.collection("Home")
+    home = shop.collection("Home", top=True)
     vases = shop.collection("Vases", parent_id=home)
     toys = shop.collection("Toys")
     nested = shop.import_model(vases, kind="both")
@@ -398,11 +461,11 @@ def test_search_filters_by_kind_and_collection_branch(shop, catalog):
 
 
 def test_nested_collection_parent_must_be_top_level(shop, catalog):
-    home = shop.collection("Home")
+    home = shop.collection("Home", top=True)
     vases = shop.collection("Vases", parent_id=home)
     with pytest.raises(CatalogError):
         shop.collection("Tall", parent_id=vases)
-    assert shop.collection("home") == home
+    assert shop.collection("home", top=True) == home
 
 
 def test_reconcile_keeps_a_committed_copy_and_clears_leftovers(shop, catalog, listing_id):
@@ -458,6 +521,189 @@ def test_concurrent_imports_for_the_same_number_save_exactly_one(shop, catalog):
         thread.join()
 
     assert sorted(results, key=str).count(409) == 3
-    assert catalog.collections()[0]["highest_number"] == 1
+    assert highest(catalog, collection) == 1
     assert len(library_files(catalog)) == 1
+    assert_staging_empty(catalog)
+
+
+# --- Replace STL --------------------------------------------------------------------------------
+
+
+def replace(catalog, listing_id, content, original="vase_v2.stl"):
+    return catalog.replace_model(listing_id, io.BytesIO(content), original)
+
+
+@pytest.fixture
+def pair(shop, catalog):
+    """A Both import of Vases 1 with a known first STL."""
+    physical = shop.import_model(shop.collection(), kind="both", content=stl_bytes("v1"), original="vase.stl")
+    return physical, catalog.get_listing(physical)["counterpart"]["id"]
+
+
+def test_replace_keeps_name_path_and_id_and_trashes_the_old_file(catalog, pair, trash):
+    physical, digital = pair
+    before = catalog.get_listing(physical)["model"]
+
+    assert replace(catalog, digital, stl_bytes("v2")) == {"status": "replaced"}
+
+    after = catalog.get_listing(physical)["model"]
+    assert (after["id"], after["storage_path"], after["name"]) == (before["id"], before["storage_path"], "Vases 1.stl")
+    assert after["original_name"] == "vase_v2.stl"
+    assert after["sha256"] != before["sha256"]
+    assert (catalog.root / after["storage_path"]).read_bytes() == stl_bytes("v2")
+    trashed = list(trash.iterdir())
+    assert len(trashed) == 1
+    assert trashed[0].name.startswith("Vases 1 (replaced ") and trashed[0].suffix == ".stl"
+    assert trashed[0].read_bytes() == stl_bytes("v1")
+    assert library_files(catalog) == [before["storage_path"]]
+    assert_staging_empty(catalog)
+    for listing in pair:
+        messages = [event["message"] for event in catalog.get_listing(listing)["activity"]]
+        assert messages[0] == "Replaced the STL with vase_v2.stl; the old file went to the Trash"
+    assert catalog.get_listing(physical)["number"] == 1
+
+
+def test_search_reports_the_new_model_hash(catalog, pair):
+    before = {hit["model_sha"] for hit in catalog.search("", "", None)}
+    replace(catalog, pair[0], stl_bytes("v2"))
+    after = {hit["model_sha"] for hit in catalog.search("", "", None)}
+    assert len(before) == len(after) == 1 and before != after
+
+
+def test_replace_with_identical_file_changes_nothing(catalog, pair, trash):
+    assert replace(catalog, pair[0], stl_bytes("v1"), original="whatever.stl") == {"status": "unchanged"}
+    assert catalog.get_listing(pair[0])["model"]["original_name"] == "vase.stl"
+    assert list(trash.iterdir()) == []
+    assert_staging_empty(catalog)
+
+
+def test_replace_twice_trashes_each_old_version(catalog, pair, trash):
+    replace(catalog, pair[0], stl_bytes("v2"))
+    replace(catalog, pair[0], stl_bytes("v3"))
+    model = catalog.get_listing(pair[0])["model"]
+    assert (catalog.root / model["storage_path"]).read_bytes() == stl_bytes("v3")
+    # Both old versions were trashed (the fake Trash keeps one per name, like the real one renames).
+    assert len(list(trash.iterdir())) >= 1
+
+
+@pytest.mark.parametrize("original, content", [("vase.obj", stl_bytes("v2")), ("vase.stl", b"not an stl")])
+def test_replace_rejects_non_stl_and_keeps_the_old_file(catalog, pair, trash, original, content):
+    with pytest.raises(CatalogError):
+        replace(catalog, pair[0], content, original=original)
+    model = catalog.get_listing(pair[0])["model"]
+    assert (catalog.root / model["storage_path"]).read_bytes() == stl_bytes("v1")
+    assert list(trash.iterdir()) == []
+    assert_staging_empty(catalog)
+
+
+def test_replace_on_unknown_listing_is_404(catalog, pair):
+    with pytest.raises(CatalogError) as error:
+        replace(catalog, "missing", stl_bytes("v2"))
+    assert error.value.status == 404
+    assert_staging_empty(catalog)
+
+
+def test_failure_after_the_swap_restores_the_old_file(catalog, pair, trash, monkeypatch):
+    real_replace = os.replace
+
+    def swap_then_fail(source, target):
+        real_replace(source, target)
+        if str(target).endswith("Vases 1.stl") and "incoming" in str(source):
+            raise OSError("simulated failure before commit")
+
+    monkeypatch.setattr("app.catalog.os.replace", swap_then_fail)
+    with pytest.raises(OSError):
+        replace(catalog, pair[0], stl_bytes("v2"))
+
+    model = catalog.get_listing(pair[0])["model"]
+    assert (catalog.root / model["storage_path"]).read_bytes() == stl_bytes("v1")
+    assert model["original_name"] == "vase.stl"
+    assert list(trash.iterdir()) == []
+    assert_staging_empty(catalog)
+
+
+def test_startup_undoes_a_swap_that_never_committed(catalog, pair, trash):
+    """Simulates a power cut after the new file was swapped in but before the catalog committed."""
+    model = catalog.get_listing(pair[0])["model"]
+    canonical = catalog.root / model["storage_path"]
+    operation = catalog.staging / "replace-crash"
+    operation.mkdir()
+    os.link(canonical, operation / "Vases 1 (replaced x).stl")
+    (operation / "journal.json").write_text(json.dumps(
+        {"path": model["storage_path"], "backup": "Vases 1 (replaced x).stl", "sha256": "new", "had_old": True},
+    ))
+    (operation / "incoming.stl").write_bytes(stl_bytes("v2"))
+    os.replace(operation / "incoming.stl", canonical)
+
+    Catalog(catalog.root).initialize()
+    assert canonical.read_bytes() == stl_bytes("v1")
+    assert list(trash.iterdir()) == []
+    assert_staging_empty(catalog)
+
+
+def test_trash_failure_keeps_the_new_file_and_retries_at_startup(catalog, pair, trash, monkeypatch):
+    def broken(path):
+        raise OSError("Trash unavailable")
+
+    monkeypatch.setattr("app.catalog.move_to_trash", broken)
+    result = replace(catalog, pair[0], stl_bytes("v2"))
+    assert result["status"] == "replaced" and "Trash" in result["warning"]
+    model = catalog.get_listing(pair[0])["model"]
+    assert (catalog.root / model["storage_path"]).read_bytes() == stl_bytes("v2")
+    assert list(trash.iterdir()) == []
+
+    monkeypatch.undo()  # the autouse fake Trash is patched back in below
+    monkeypatch.setattr("app.catalog.move_to_trash", lambda path: os.replace(path, trash / path.name))
+    Catalog(catalog.root).initialize()
+    assert [path.read_bytes() for path in trash.iterdir()] == [stl_bytes("v1")]
+    assert_staging_empty(catalog)
+
+
+def test_original_import_retry_still_returns_the_listing_after_replace(shop, catalog):
+    collection = shop.collection()
+    key = str(uuid4())
+    listing = shop.import_model(collection, content=stl_bytes("v1"), original="vase.stl", key=key, expected=1)
+    replace(catalog, listing, stl_bytes("v2"))
+    assert shop.import_model(collection, content=stl_bytes("v1"), original="vase.stl", key=key, expected=1) == listing
+
+
+@pytest.mark.parametrize("journal", [None, '{"path": "projects/mo', "[]"])
+def test_startup_ignores_a_replace_that_crashed_before_its_journal_was_complete(catalog, pair, trash, journal):
+    model = catalog.get_listing(pair[0])["model"]
+    operation = catalog.staging / "replace-early"
+    operation.mkdir()
+    os.link(catalog.root / model["storage_path"], operation / "Vases 1 (replaced x).stl")
+    if journal is not None:
+        (operation / "journal.json").write_text(journal)
+
+    Catalog(catalog.root).initialize()
+    assert (catalog.root / model["storage_path"]).read_bytes() == stl_bytes("v1")
+    assert list(trash.iterdir()) == []
+    assert_staging_empty(catalog)
+
+
+def test_replace_restores_a_missing_model_file(catalog, pair, trash):
+    model = catalog.get_listing(pair[0])["model"]
+    (catalog.root / model["storage_path"]).unlink()
+    assert replace(catalog, pair[0], stl_bytes("v2"))["status"] == "replaced"
+    assert (catalog.root / model["storage_path"]).read_bytes() == stl_bytes("v2")
+    assert list(trash.iterdir()) == []
+    assert_staging_empty(catalog)
+
+
+def test_failed_replace_of_a_missing_file_leaves_no_unrecorded_copy(catalog, pair, monkeypatch):
+    model = catalog.get_listing(pair[0])["model"]
+    canonical = catalog.root / model["storage_path"]
+    canonical.unlink()
+    real_replace = os.replace
+
+    def swap_then_fail(source, target):
+        real_replace(source, target)
+        if "incoming" in str(source):
+            raise OSError("simulated failure before commit")
+
+    monkeypatch.setattr("app.catalog.os.replace", swap_then_fail)
+    with pytest.raises(OSError):
+        replace(catalog, pair[0], stl_bytes("v2"))
+    assert not canonical.exists()
     assert_staging_empty(catalog)

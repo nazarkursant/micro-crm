@@ -19,12 +19,17 @@
         <button type="button" data-kind="" aria-pressed="true">All assets</button>
         <button type="button" data-kind="physical" aria-pressed="false">Physical objects</button>
         <button type="button" data-kind="digital" aria-pressed="false">Digital downloads</button>
+        <a id="review-link" href="#review">Review</a>
       </nav>
       <div class="toolbar">
         <form role="search" id="search-form">
           <span class="search-icon" aria-hidden="true"></span>
           <input type="search" id="search" placeholder="Search assets" aria-label="Search by title, name, or SKU">
         </form>
+        <div class="site-preview-actions">
+          <button type="button" id="site-preview" disabled>Site preview</button>
+          <button type="button" id="site-preview-settings" aria-label="Change site folder" title="Change site folder" hidden>⚙</button>
+        </div>
         <button type="button" class="primary" id="add-asset"><span aria-hidden="true">+</span> Add asset</button>
       </div>
     </div>
@@ -80,6 +85,89 @@
     </article>
   </template>
 
+  <template id="review-template">
+    <section class="review">
+      <header class="section-heading"><h1>Design review</h1></header>
+      <section class="review-inbox" aria-labelledby="review-folder-title">
+        <div>
+          <h2 id="review-folder-title">Review folder</h2>
+          <p>Drop one folder per design, or a single STL if that’s all you’re sending.</p>
+          <code data-review-path></code>
+        </div>
+        <div class="review-actions">
+          <button type="button" data-review-finder>Open in Finder</button>
+          <button type="button" data-review-copy-path>Copy folder path</button>
+        </div>
+      </section>
+      <details class="review-guide">
+        <summary>How to send designs for review</summary>
+        <div>
+          <section>
+            <h3>Forma project</h3>
+            <p>Create a folder like <strong>Willow planter</strong>. Add the generator or source files it needs, an STL export, an optional 3MF or preview, and a README with dimensions and how to rebuild it. Keep dependencies in their relative folders.</p>
+            <button type="button" data-handoff="forma">Copy Forma instructions</button>
+          </section>
+          <section>
+            <h3>STL for Etsy</h3>
+            <p>Create a folder like <strong>Spiral bud vase</strong>. Add the print-ready STL, any separate printable parts, finished listing images, and a README with dimensions in mm and print settings.</p>
+            <button type="button" data-handoff="etsy">Copy Etsy instructions</button>
+          </section>
+        </div>
+        <p>Use <code>main.stl</code> for the primary model in a folder with several STLs.</p>
+      </details>
+      <section class="review-queue" aria-labelledby="review-queue-title">
+        <header class="review-queue-heading">
+          <h2 id="review-queue-title">Ready to review</h2>
+          <button type="button" data-review-refresh>Refresh</button>
+        </header>
+        <div data-review-results role="status" hidden></div>
+        <p class="empty" data-review-empty hidden>Drop files in the Review folder, then refresh to see them here.</p>
+        <div class="review-selection" data-review-selection hidden>
+          <div class="review-actions">
+            <label><input type="checkbox" data-review-all> Select all</label>
+            <span data-review-count aria-live="polite"></span>
+          </div>
+          <label>Revision notes
+            <textarea data-review-notes rows="2" placeholder="Example: Thicken the base to 4 mm and export a new STL."></textarea>
+          </label>
+          <div class="review-actions">
+            <button type="button" class="primary" data-review-copy>Copy revision prompt</button>
+            <button type="button" data-review-move>Move to collection</button>
+          </div>
+        </div>
+        <ul class="review-list" data-review-list></ul>
+      </section>
+    </section>
+  </template>
+
+  <dialog id="review-move-dialog" aria-labelledby="review-move-title">
+    <form>
+      <header class="dialog-header"><h2 id="review-move-title">Move to collection</h2></header>
+      <p data-review-move-summary></p>
+      <label>Sub-collection <select name="collection" required></select></label>
+      <label>Listings
+        <select name="kind">
+          <option value="physical">Physical</option>
+          <option value="digital">Digital</option>
+          <option value="both">Both</option>
+        </select>
+      </label>
+      <p class="form-message" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary">Move selected</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="review-copy-dialog" aria-labelledby="review-copy-title">
+    <form>
+      <header class="dialog-header"><h2 id="review-copy-title">Copy text</h2></header>
+      <label>Use ⌘C to copy the selected text.<textarea readonly rows="8"></textarea></label>
+      <footer class="dialog-actions"><button type="button" data-close>Close</button></footer>
+    </form>
+  </dialog>
+
   <template id="detail-template">
     <article class="detail">
       <a href="#" class="back">‹ Library</a>
@@ -87,61 +175,151 @@
         <div><p class="location"></p><h1></h1><p class="internal-name" hidden></p></div>
         <button type="button" class="counterpart"></button>
       </header>
-      <div class="detail-columns">
+      <div class="detail-tabs" role="tablist" aria-label="Product sections">
+        <button type="button" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Overview</button>
+        <button type="button" role="tab" id="tab-photos" aria-controls="panel-photos" aria-selected="false" tabindex="-1">Photos</button>
+        <button type="button" role="tab" id="tab-files" aria-controls="panel-files" aria-selected="false" tabindex="-1">Files &amp; notes</button>
+        <button type="button" role="tab" id="tab-listing" aria-controls="panel-listing" aria-selected="false" tabindex="-1">Listing</button>
+        <button type="button" role="tab" id="tab-manage" aria-controls="panel-manage" aria-selected="false" tabindex="-1">Manage</button>
+      </div>
+      <div class="detail-overview" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
         <section class="studio" aria-labelledby="preview-title">
           <div class="studio-head"><h2 id="preview-title">Preview</h2><button type="button" data-model hidden>Show STL</button></div>
           <div class="preview-stage"></div>
           <div class="studio-controls"><p class="viewer-tip"></p><button type="button" data-reset hidden>Reset view</button></div>
+          <div class="studio-file">
+            <p class="model-file"></p>
+            <button type="button" class="primary" data-slicer>Open in default slicer</button>
+          </div>
         </section>
-        <div class="detail-side">
-          <section aria-labelledby="model-title" class="detail-panel">
-            <h2 id="model-title">Model file</h2>
-            <p class="model-file"></p><p class="source-file"></p>
-            <div class="actions">
-              <button type="button" class="primary" data-slicer>Open in default slicer</button>
-              <button type="button" data-reveal>Reveal in Finder</button>
-            </div>
-          </section>
-          <section class="detail-panel" aria-labelledby="identity-title">
-            <h2 id="identity-title">Listing details</h2>
-            <form class="identity-form">
-              <label>Website title<input name="title" maxlength="200"></label>
-              <label>SKU<input name="sku" maxlength="100"></label>
-              <label>Aliases <span class="field-hint">Separate with commas</span><input name="aliases" maxlength="1000"></label>
-              <button type="submit">Save details</button>
-            </form>
-          </section>
-        </div>
+        <section class="task-panel" aria-labelledby="tasks-title">
+          <h2 id="tasks-title">To do</h2>
+          <p data-tasks-empty hidden>No open tasks.</p>
+          <ul class="task-list" data-open-tasks></ul>
+          <details class="completed-tasks" hidden><summary></summary><ul class="task-list"></ul></details>
+        </section>
       </div>
-      <section class="photo-section" aria-labelledby="photo-title">
-        <div class="section-heading minor">
-          <h2 id="photo-title">Photos</h2>
-          <div class="actions"><button type="button" data-photos="raw">Add raw photos</button><button type="button" data-photos="ready">Add finished photos</button></div>
-        </div>
+      <div id="panel-photos" role="tabpanel" aria-labelledby="tab-photos" tabindex="0" hidden>
         <div data-gallery></div>
-      </section>
-      <details class="activity"><summary>Activity</summary><ol></ol></details>
+      </div>
+      <div class="detail-editor" id="panel-files" role="tabpanel" aria-labelledby="tab-files" tabindex="0" hidden>
+        <section aria-labelledby="model-title">
+          <h2 id="model-title">Model file</h2>
+          <p class="model-file"></p><p class="source-file" hidden></p>
+          <div class="actions">
+            <button type="button" class="primary" data-slicer>Open in default slicer</button>
+            <button type="button" data-reveal>Reveal in Finder</button>
+            <button type="button" data-replace>Replace STL</button>
+          </div>
+          <div class="parts" hidden>
+            <h3>Other STL parts</h3>
+            <ul class="part-list"></ul>
+          </div>
+          <button type="button" data-review-source hidden>Open original review files</button>
+        </section>
+        <section aria-labelledby="info-title">
+          <h2 id="info-title">Design notes</h2>
+          <form class="info-form">
+            <textarea name="info" aria-labelledby="info-title" rows="8" maxlength="100000" spellcheck="true" placeholder="Add notes about this design"></textarea>
+            <button type="submit">Save notes</button>
+          </form>
+        </section>
+      </div>
+      <div class="detail-editor listing-editor" id="panel-listing" role="tabpanel" aria-labelledby="tab-listing" tabindex="0" hidden>
+        <section aria-labelledby="sales-title">
+          <h2 id="sales-title">Price and links</h2>
+          <form class="sales-form">
+            <div class="field-pair">
+              <label>Price <span class="field-hint">USD</span><input name="price" inputmode="decimal" placeholder="24.00" maxlength="20"></label>
+              <label>Stock <span class="field-hint">Optional</span><input name="stock" inputmode="numeric" placeholder="—" maxlength="7"></label>
+            </div>
+            <div>
+              <label for="listing-etsy-url">Etsy listing link</label>
+              <div class="link-row"><input id="listing-etsy-url" name="etsy_url" type="url" placeholder="https://www.etsy.com/listing/…" maxlength="2000" aria-describedby="listing-title-source"><a target="_blank" rel="noopener" aria-label="Open Etsy listing" hidden>Open</a></div>
+              <p class="field-hint" id="listing-title-source" data-title-source></p>
+            </div>
+            <div>
+              <label for="listing-site-url">Site page link</label>
+              <div class="link-row"><input id="listing-site-url" name="site_url" type="url" placeholder="https://…" maxlength="2000"><a target="_blank" rel="noopener" aria-label="Open site page" hidden>Open</a></div>
+            </div>
+            <fieldset class="options">
+              <legend>Options <span class="field-hint">Color, size… each with its own price and stock</span></legend>
+              <ol class="option-list"></ol>
+              <button type="button" data-add-option>+ Add option</button>
+            </fieldset>
+            <button type="submit" class="primary">Save price and links</button>
+          </form>
+        </section>
+        <section aria-labelledby="identity-title">
+          <h2 id="identity-title">SKU and aliases</h2>
+          <form class="identity-form">
+            <div>
+              <label for="listing-sku">SKU</label>
+              <div class="sku-row"><input id="listing-sku" name="sku" maxlength="32" autocomplete="off" spellcheck="false" aria-describedby="listing-sku-hint"><button type="button" data-copy-sku>Copy</button></div>
+              <p class="field-hint" id="listing-sku-hint">Changing the SKU keeps the old one as an alias.</p>
+            </div>
+            <label>Aliases <span class="field-hint">Separate names with commas</span><input name="aliases" maxlength="1000"></label>
+            <button type="submit">Save details</button>
+          </form>
+        </section>
+      </div>
+      <div class="detail-editor" id="panel-manage" role="tabpanel" aria-labelledby="tab-manage" tabindex="0" hidden>
+        <details class="activity"><summary>Activity</summary><ol></ol></details>
+        <section class="move-zone" aria-labelledby="move-title">
+          <div><h2 id="move-title">Collection</h2><p data-move-text></p></div>
+          <div class="actions"><button type="button" data-move>Move to another collection</button></div>
+        </section>
+        <section class="danger-zone" aria-labelledby="danger-title">
+          <div><h2 id="danger-title">Delete</h2><p>Deleted files go to the macOS Trash, where you can get them back.</p></div>
+          <div class="actions"><button type="button" class="danger" data-delete-listing></button><button type="button" class="danger" data-delete-design>Delete whole design</button></div>
+        </section>
+      </div>
     </article>
   </template>
 
   <template id="photo-template">
     <article class="photo-card">
-      <a class="photo-preview" target="_blank" rel="noopener"><img alt="" loading="lazy"><span hidden>Open photo</span></a>
+      <a class="photo-preview" target="_blank" rel="noopener"><img alt="" loading="lazy"></a>
+      <button type="button" class="photo-preview" data-open hidden>Open photo</button>
       <p class="photo-name"></p>
-      <div class="actions">
-        <button type="button" data-cover hidden></button>
-        <button type="button" data-open hidden>Open photo</button>
-        <button type="button" data-copy>Copy path</button>
-        <button type="button" data-reveal>Reveal in Finder</button>
-      </div>
+      <details class="photo-actions">
+        <summary>Photo actions</summary>
+        <div class="actions">
+          <button type="button" data-cover hidden></button>
+          <button type="button" data-copy>Copy path</button>
+          <button type="button" data-reveal>Reveal in Finder</button>
+          <button type="button" class="danger" data-delete>Delete</button>
+        </div>
+      </details>
     </article>
   </template>
+
+  <dialog id="site-preview-dialog" aria-labelledby="site-preview-title">
+    <form>
+      <header class="dialog-header"><h2 id="site-preview-title">Site preview</h2><button type="button" data-close aria-label="Close">×</button></header>
+      <p class="site-preview-path" data-site-folder></p>
+      <p class="form-message" role="status" hidden></p>
+      <footer class="dialog-actions">
+        <button type="submit" autofocus>Choose folder…</button>
+        <a class="primary" href="/site-preview" target="_blank" rel="noopener" data-open-preview hidden>Open preview</a>
+      </footer>
+    </form>
+  </dialog>
 
   <dialog id="asset-dialog" aria-labelledby="asset-title">
     <form id="asset-form">
       <header class="dialog-header"><h2 id="asset-title">Add asset</h2><button type="button" data-close aria-label="Close">×</button></header>
-      <label class="drop" for="model-input"><strong>Drop an STL here</strong><span>or choose a file</span></label>
+      <label class="drop" for="model-input"><strong>Drop an STL or a product folder here</strong><span>or choose a file</span></label>
       <input id="model-input" type="file" accept=".stl" class="file-picker">
+      <div class="folder-pick">
+        <label for="folder-input" class="button-like">Choose folder…</label>
+        <input id="folder-input" type="file" webkitdirectory multiple class="file-picker">
+        <span class="field-hint">STLs, images and README/text files come in together</span>
+      </div>
+      <div class="folder-summary" hidden>
+        <p class="folder-name"></p>
+        <ul class="folder-groups"></ul>
+      </div>
       <fieldset>
         <legend>Create as</legend>
         <div class="choice-row">
@@ -165,8 +343,78 @@
       <header class="dialog-header"><h2 id="collection-title">New collection</h2><button type="button" data-close aria-label="Close">×</button></header>
       <label>Name<input name="name" maxlength="100" required></label>
       <label>Parent collection<select name="parent_id"></select></label>
+      <fieldset class="swatches" data-swatches><legend>Colour</legend></fieldset>
       <p class="form-message" role="status" hidden></p>
       <footer class="dialog-actions"><button type="button" data-close>Cancel</button><button type="submit" class="primary">Save collection</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="edit-collection-dialog" aria-labelledby="edit-collection-title">
+    <form id="edit-collection-form">
+      <header class="dialog-header"><h2 id="edit-collection-title">Edit collection</h2><button type="button" data-close aria-label="Close">×</button></header>
+      <label>Name<input name="name" maxlength="100" required></label>
+      <p class="field-hint" data-name-hint hidden>Its designs and STL files use this name, so it can't be renamed.</p>
+      <label>Parent collection<select name="parent_id"></select></label>
+      <p class="field-hint" data-parent-hint hidden>It has sub-collections, so it stays at the top level.</p>
+      <fieldset class="swatches" data-swatches><legend>Colour</legend></fieldset>
+      <p class="field-hint" data-code-hint></p>
+      <fieldset class="collection-attributes">
+        <legend>Attributes</legend>
+        <p class="field-hint">Each attribute adds a to-do to every object in this collection.</p>
+        <ul class="option-list" data-attributes></ul>
+        <button type="button" data-add-attribute>Add attributes</button>
+      </fieldset>
+      <p class="form-message" role="status" hidden></p>
+      <footer class="dialog-actions"><button type="button" class="danger push-left" data-delete-collection>Delete collection</button><button type="button" data-close>Cancel</button><button type="submit" class="primary">Save</button></footer>
+      <p class="field-hint" data-delete-hint hidden></p>
+    </form>
+  </dialog>
+
+  <template id="attribute-template">
+    <li class="attribute-row">
+      <label>Attribute name<input data-attribute-name required></label>
+      <label>Type<select data-attribute-type required>
+        <option value="" disabled selected>Choose type</option>
+        <option value="file">File</option>
+        <option value="image">Image</option>
+        <option value="text">Text</option>
+      </select></label>
+      <button type="button" class="remove-option" aria-label="Remove attribute">×</button>
+    </li>
+  </template>
+
+  <dialog id="attribute-task-dialog" aria-labelledby="attribute-task-title">
+    <form id="attribute-task-form">
+      <header class="dialog-header"><h2 id="attribute-task-title"></h2><button type="button" data-close aria-label="Close">×</button></header>
+      <label data-attribute-text>Text<textarea name="value" rows="5" maxlength="100000"></textarea></label>
+      <label data-attribute-upload><span></span><input name="file" type="file"></label>
+      <div class="actions" data-attribute-attachment hidden><a download></a><button type="button" class="danger">Remove attachment</button></div>
+      <p class="form-message" role="status" hidden></p>
+      <footer class="dialog-actions"><button type="button" data-close>Close</button><button type="submit" class="primary">Save</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="move-dialog" aria-labelledby="move-dialog-title">
+    <form id="move-form">
+      <header class="dialog-header"><h2 id="move-dialog-title">Move design</h2><button type="button" data-close aria-label="Close">×</button></header>
+      <label>Move to<select name="collection_id" required></select></label>
+      <div class="move-warning" data-move-warning hidden>
+        <p data-move-summary></p>
+        <ul class="sku-changes" data-sku-changes></ul>
+        <p data-move-advice></p>
+      </div>
+      <p class="form-message" role="status" hidden></p>
+      <footer class="dialog-actions"><button type="button" data-close>Cancel</button><button type="submit" class="primary" disabled>Move design</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <form id="confirm-form">
+      <header class="dialog-header"><h2 id="confirm-title">Delete?</h2><button type="button" data-close aria-label="Close">×</button></header>
+      <p data-confirm-text></p>
+      <ul class="confirm-list"></ul>
+      <p class="form-message" role="status" hidden></p>
+      <footer class="dialog-actions"><button type="button" data-close>Cancel</button><button type="submit" class="danger-solid">Delete</button></footer>
     </form>
   </dialog>
 
@@ -178,6 +426,37 @@
       <ul class="photo-queue"></ul>
       <p class="form-message" role="status" hidden></p>
       <footer class="dialog-actions"><button type="button" data-close>Close</button><button type="submit" class="primary" disabled>Save photos</button></footer>
+    </form>
+  </dialog>
+  <template id="option-template">
+    <li class="option-row">
+      <label>Option<input name="option-name" maxlength="100" placeholder="Red"></label>
+      <label>Price<input name="option-price" inputmode="decimal" placeholder="Base" maxlength="20"></label>
+      <label>Stock<input name="option-stock" inputmode="numeric" placeholder="—" maxlength="7"></label>
+      <button type="button" class="remove-option" aria-label="Remove option" title="Remove option">×</button>
+    </li>
+  </template>
+
+  <dialog id="prompt-dialog" aria-labelledby="prompt-dialog-title">
+    <form id="prompt-form" method="dialog">
+      <header class="dialog-header"><h2 id="prompt-dialog-title">Etsy listing prompt</h2><button type="button" data-close aria-label="Close">×</button></header>
+      <p class="field-hint prompt-hint"></p>
+      <a data-preview-product target="_blank" rel="noopener" hidden>Preview product page</a>
+      <textarea readonly rows="16" aria-label="Prompt text"></textarea>
+      <p class="form-message" role="status" hidden></p>
+      <footer class="dialog-actions"><button type="button" data-close>Close</button><button type="button" data-confirm-site hidden>Mark links checked</button><button type="button" class="primary" data-copy-prompt>Copy prompt</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="model-dialog" aria-labelledby="model-dialog-title">
+    <form id="model-form">
+      <header class="dialog-header"><h2 id="model-dialog-title">Replace STL</h2><button type="button" data-close aria-label="Close">×</button></header>
+      <label class="drop" for="replace-input"><strong>Drop the new STL here</strong><span>or choose a file</span></label>
+      <input id="replace-input" type="file" accept=".stl" class="file-picker">
+      <dl class="filename-review" hidden><div><dt>New file</dt><dd data-original></dd></div><div><dt>Saved as</dt><dd data-proposed></dd></div></dl>
+      <p class="field-hint" data-replace-note></p>
+      <p class="form-message" role="status" hidden></p>
+      <footer class="dialog-actions"><button type="button" data-close>Cancel</button><button type="submit" class="primary" disabled>Replace STL</button></footer>
     </form>
   </dialog>
 </body>
